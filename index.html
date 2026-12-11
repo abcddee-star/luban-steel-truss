@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>钢桁架 · 拆解依赖图 | 鲁班杯</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark">鲁</div>
+          <div class="brand-text">
+            <div class="brand-row">
+              <h1>钢桁架 · 拆解依赖图</h1>
+              <span class="site-badge"><i></i>SITE 01 · 施工中</span>
+            </div>
+            <p>1:20 平行弦空间钢桁架梁 · 装配逆序拆解与失稳传播</p>
+          </div>
+        </div>
+
+        <div class="stats" aria-label="拆解统计">
+          <div class="stat">
+            <span class="stat-label">构件</span>
+            <b id="statTotal">65</b>
+          </div>
+          <div class="stat">
+            <span class="stat-label">已拆</span>
+            <b id="statRemoved" class="c-orange">0</b>
+          </div>
+          <div class="stat">
+            <span class="stat-label">失稳</span>
+            <b id="statOrphaned" class="c-red">0</b>
+          </div>
+          <div class="stat">
+            <span class="stat-label">剩余</span>
+            <b id="statActive">65</b>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="btnUndo" class="btn" title="撤销上一步（Z）">撤销</button>
+          <button id="btnReset" class="btn" title="全部复原（R）">重置</button>
+          <button id="btnAuto" class="btn primary" title="按正确顺序自动拆解（A）">自动拆解</button>
+          <button id="btnError" class="btn danger" title="演示错误顺序：先拆下弦">错误示范</button>
+          <button id="btnHelp" class="btn icon" title="工程说明与操作帮助">?</button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <section class="stage" id="stage">
+          <div class="hazard-edge"></div>
+          <div class="stage-ruler"></div>
+          <div class="drawing-stamp">LB-01 · 1:20 · STEEL TRUSS · 65/96</div>
+
+          <div class="stage-top">
+            <div class="hint">
+              <span class="hint-dot"></span>
+              单击构件拆除 · 拖拽旋转 · 滚轮缩放
+            </div>
+            <div class="stage-tools">
+              <button id="btnView" class="tool" title="复位视角">复位视角</button>
+              <button id="btnQuality" class="tool is-on" title="写实：HDRI + SSAO；流畅：关闭 SSAO">写实</button>
+              <button id="btnDeps" class="tool" title="显示/隐藏 3D 依赖连线">依赖连线</button>
+              <button id="btnFull" class="tool" title="全屏">全屏</button>
+            </div>
+          </div>
+
+          <div class="status-banner" id="statusBanner"></div>
+
+          <div class="legend">
+            <span class="lg"><i class="dot active"></i>可拆</span>
+            <span class="lg"><i class="dot orphaned"></i>失稳 / 不可点</span>
+            <span class="lg"><i class="dot removed"></i>已拆除</span>
+            <span class="lg"><i class="edge-sample"></i>依赖 A→B</span>
+          </div>
+
+          <div class="progress-wrap" aria-hidden="true">
+            <div class="progress-label">
+              <span>拆解进度</span>
+              <b id="progressText">0 / 65</b>
+            </div>
+            <div class="progress-track"><i id="progressBar"></i></div>
+          </div>
+
+          <div class="tooltip" id="tooltip"></div>
+
+          <div id="resultOverlay" class="result-overlay" hidden>
+            <div class="result-card">
+              <div class="result-icon" id="resultIcon">✓</div>
+              <p class="eyebrow" id="resultEyebrow">Disassembly Complete</p>
+              <h2 id="resultTitle">拆解完成</h2>
+              <p class="result-text" id="resultText">
+                65 个构件按依赖顺序安全拆除，没有构件失稳。
+              </p>
+              <div class="result-stats">
+                <div><b id="resultRemoved">65</b><span>已拆</span></div>
+                <div><b id="resultOrphaned">0</b><span>失稳</span></div>
+                <div><b id="resultSteps">65</b><span>步</span></div>
+              </div>
+              <div class="result-actions">
+                <button id="btnResultUndo" class="btn" hidden>撤销上一步</button>
+                <button id="btnResultReset" class="btn primary">重新拆解</button>
+                <button id="btnResultClose" class="btn">查看结果</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <aside class="inspector">
+          <div class="inspector-head">
+            <div>
+              <p class="eyebrow">Inspector</p>
+              <h2>构件详情</h2>
+            </div>
+            <span class="state-badge" id="selState">未选择</span>
+          </div>
+
+          <div id="infoEmpty" class="info-empty">
+            <div class="empty-icon">◈</div>
+            <p>点击三维模型或依赖图中的构件，查看它的上下游关系。</p>
+            <p class="muted">单击三维构件会直接拆除；想先看详情，请从依赖图点选，或把鼠标悬停在模型上。</p>
+
+            <div class="fact-grid">
+              <div><b>65</b><span>构件</span></div>
+              <div><b>96</b><span>依赖边</span></div>
+              <div><b>4</b><span>节间</span></div>
+            </div>
+            <p class="fact-note">
+              正确顺序：屋面板 → 横梁 → 上弦 → 上弦节点板 → 腹杆 → 下弦节点板 → 下弦 → 支座
+            </p>
+          </div>
+
+          <div id="infoBody" class="info-body" hidden>
+            <h3 id="selName">—</h3>
+            <p class="sel-type" id="selType">—</p>
+            <p class="sel-desc" id="selDesc">—</p>
+
+            <div class="dep-block">
+              <p class="block-title">它依赖（支撑它的构件）</p>
+              <div class="chips" id="selParents"></div>
+            </div>
+
+            <div class="dep-block">
+              <p class="block-title">依赖它（它支撑的构件）</p>
+              <div class="chips" id="selChildren"></div>
+            </div>
+
+            <p class="sel-reason" id="selReason" hidden></p>
+
+            <div class="info-actions">
+              <button id="btnRemoveSel" class="btn primary wide">拆除该构件</button>
+              <button id="btnFocusSel" class="btn wide">在三维中定位</button>
+            </div>
+          </div>
+
+          <div class="log-block">
+            <div class="log-head">
+              <p class="eyebrow">Sequence</p>
+              <h2>拆解记录</h2>
+            </div>
+            <div id="logList" class="log-list">
+              <p class="log-empty">还没有拆除任何构件。</p>
+            </div>
+          </div>
+
+          <div class="title-block">
+            <div><span>工程</span><b>装配式钢桁架</b></div>
+            <div><span>图号</span><b>LB-01</b></div>
+            <div><span>比例</span><b>1:20</b></div>
+            <div><span>构件 / 依赖</span><b>65 / 96</b></div>
+          </div>
+        </aside>
+      </main>
+
+      <section class="graph-panel" id="graphPanel">
+        <div class="graph-head">
+          <div class="graph-title">
+            <b>拆解依赖图</b>
+            <span>箭头 A → B 表示 B 依赖 A；拆掉 A，B 分支整片失稳、变暗、不可再拆</span>
+          </div>
+          <div class="graph-hints">
+            <span>单击选中 · 双击拆除</span>
+            <button id="btnGraph" class="tool">收起</button>
+          </div>
+        </div>
+        <div class="graph-canvas">
+          <svg id="graph" role="img" aria-label="钢桁架构件拆解依赖图"></svg>
+        </div>
+      </section>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <div id="helpModal" class="modal" hidden>
+      <div class="modal-card">
+        <button id="btnCloseHelp" class="modal-close" aria-label="关闭">×</button>
+        <p class="eyebrow">Luban Cup · Steel Truss</p>
+        <h2>为什么是“钢桁架梁”，以及这张图怎么读</h2>
+
+        <div class="help-grid">
+          <div>
+            <h3>1. 构件选择</h3>
+            <p>
+              选的是 1:20 的<strong>平行弦空间钢桁架梁</strong>：下弦受拉、上弦受压、腹杆受剪，
+              两端通过支座节点传力。它不是“一块板当梁”，而是把真实钢桁架的
+              弦杆、节点板、腹杆、横梁、压型钢板和支座都做出来了。
+            </p>
+          </div>
+          <div>
+            <h3>2. 依赖图语义</h3>
+            <p>
+              箭头 <code>A → B</code> 表示 <strong>B 依赖 A</strong>：A 是 B 的支撑或安装基面。
+              拆掉 A，B 以及 B 的下游全部失去支撑，在三维中变暗、在图中变灰，并且不可再点击。
+              这就是“拆解依赖”的可视化。
+            </p>
+          </div>
+          <div>
+            <h3>3. 正确拆解顺序</h3>
+            <p>
+              装配逆序，也就是从屋面往支座拆：
+              <strong>屋面板 → 屋面横梁 → 上弦 → 上弦节点板 → 腹杆 → 下弦节点板 → 下弦 → 支座</strong>。
+              先拆承重构件虽然“拆得动”，但会立刻让一片分支失稳。
+            </p>
+          </div>
+          <div>
+            <h3>4. 答辩一句话</h3>
+            <p>
+              我们把钢结构的“传力路径”变成了可交互的拆解依赖图：
+              拆哪一根，哪一片失去支撑，图中会同步变暗并禁止继续操作。
+              它既能讲清装配式钢结构的逆序施工，也能用于施工顺序交底和碰撞/依赖检查。
+            </p>
+          </div>
+        </div>
+
+        <div class="help-tip">
+          <b>演示建议：</b>先点“错误示范”，让评委看到一根下弦导致 29 个构件失稳；
+          再撤销，点“自动拆解”，按正确顺序走一遍。
+        </div>
+
+        <div class="help-foot">
+          <span>操作：单击拆除 / 拖拽旋转 / 滚轮缩放 / Z 撤销 / R 重置 / A 自动拆解</span>
+          <button id="btnCloseHelp2" class="btn primary">开始演示</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./vendor/three.module.js",
+          "three/addons/": "./vendor/"
+        }
+      }
+    </script>
+    <script type="module" src="./src/app.js"></script>
+  </body>
+</html>
